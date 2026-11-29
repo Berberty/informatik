@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quizrunde Morgenrot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+/* Layout: oben ein Fenster in die Landschaft (Himmel, Hügel, Wiese). Es wird mit jeder Frage heller, und darin wächst der Garten.
+   Darunter drei Gärtner-Karten, die Fragekarte (links Frage, rechts Antworten) und die Aktionsleiste.
+   Bewusst ein einziges Erscheinungsbild: Die Tageszeit steuert das Spiel, nicht das Systemthema. */
+:root{
+  color-scheme:light;
+  --ground:#0f2229; --skytop:#141a44;
+  --card:rgba(255,255,255,.97); --ink:#1b2a22; --muted:#586b5f; --line:#dfe8dc; --soft:#f1f6ed;
+  --leaf:#1f8a55; --leaf-bg:#e1f5e7; --sun:#ffb72b; --sun2:#ff9a2e; --sun-ink:#3a2400; --sun-bg:#fff8e6; --sun-line:#f3e2b8;
+  --p1:#2f7fe0; --p2:#ee7f12; --p3:#9a4fe0;
+  --code-bg:#f3f7f0; --tk-kw:#0a7b74; --tk-str:#b4531a; --tk-num:#7a4be0; --tk-com:#77867c; --tk-typ:#1f6fd1;
+  --shadow:0 1px 2px rgba(8,28,18,.10),0 12px 30px -10px rgba(8,28,18,.28);
+  --display:"Lexend","Segoe UI",system-ui,sans-serif; --body:"Figtree","Segoe UI",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--ground);color:var(--ink)}
+body{margin:0;font-family:var(--body);font-size:16px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:50;background:var(--skytop)}
+.gutter{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.inner{max-width:1120px;margin:0 auto;display:grid;gap:14px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.12;letter-spacing:-.01em}
+code{font-family:var(--mono);font-size:.9em;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:.04em .35em}
+button{font-family:inherit;color:inherit}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--p1);outline-offset:2px}
+kbd{font-family:var(--mono);font-size:.72rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#fff;color:var(--muted)}
+
+/* Landschaftsfenster */
+.band{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;height:clamp(120px,calc(100vh - 520px),400px);transition:height .9s cubic-bezier(.3,.8,.3,1)}
+body[data-phase="setup"] .band{height:clamp(160px,34vh,360px)}
+body[data-phase="intro"] .band{height:clamp(170px,46vh,440px)}
+body[data-phase="end"] .band{height:clamp(170px,34vh,330px)}
+body.view .band{position:fixed;inset:0;height:100%;z-index:40;transition:none}
+body.view main{visibility:hidden}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.band::after{content:"";position:absolute;left:0;right:0;top:100%;height:16px;background:linear-gradient(var(--ground),transparent);pointer-events:none}
+.hdr{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.pill{pointer-events:auto;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:999px;padding:6px 12px;box-shadow:0 4px 16px -6px rgba(8,28,18,.4);font-size:.86rem}
+.brand{font-family:var(--display);font-weight:700;padding-right:14px;white-space:nowrap}
+.brand i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,var(--sun) 55%,var(--sun2));box-shadow:0 0 0 3px rgba(255,183,43,.28)}
+.clock{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--muted);padding:0 4px}
+.tg{border:0;background:var(--leaf-bg);color:var(--leaf);font:600 .78rem var(--body);border-radius:999px;padding:4px 10px;cursor:pointer}
+.tg[aria-pressed="false"]{background:var(--soft);color:var(--muted);text-decoration:line-through}
+#back{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);border:0;cursor:pointer;font:600 .95rem var(--body);padding:10px 18px}
+@media (max-width:620px){.band{height:clamp(110px,24vh,200px)}}
+@media (max-width:480px){.clock{display:none}.brand span{display:none}}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:45}
+
+main{position:relative;z-index:1;padding-block:14px 36px}
+.card{background:var(--card);border-radius:20px;box-shadow:var(--shadow);min-width:0}
+
+/* Gärtner */
+.crew{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:620px){.crew{grid-template-columns:minmax(0,1fr)}}
+.pl{padding:10px 12px;display:grid;gap:8px}
+.pl .r1{display:flex;align-items:center;gap:8px;min-width:0}
+.fl{width:20px;height:20px;flex:none}
+.oname{font-family:var(--mono);font-size:.84rem;text-decoration:underline;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.score{margin-left:auto;font-family:var(--display);font-weight:800;font-size:1.45rem;line-height:1;color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
+.score small{font:500 .68rem var(--mono);color:var(--muted);margin-right:5px}
+.score.gain{animation:gain .8s ease .5s backwards}
+@keyframes gain{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
+.picks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pick{position:relative;height:40px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font:700 .95rem var(--mono);cursor:pointer;transition:border-color .15s,transform .1s,box-shadow .15s}
+.pick small{position:absolute;right:6px;bottom:2px;font:500 .58rem var(--mono);color:var(--muted)}
+.pick:hover{border-color:var(--c);box-shadow:0 6px 14px -8px var(--c)}
+.pick:active{transform:scale(.95)}
+.locked{height:40px;width:100%;border:1.5px solid var(--c);border-radius:12px;background:#fff;background:color-mix(in srgb,var(--c) 9%,#fff);color:var(--c);font:600 .88rem var(--body);cursor:pointer;animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.92);opacity:.4}}
+.res{height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:.9rem;animation:pop .35s ease}
+.res b{font-family:var(--mono)}
+.res.ok{background:var(--leaf-bg);color:var(--leaf)}
+.res.seed{background:var(--soft);color:var(--muted)}
+.pl label{font:500 .74rem var(--mono);color:var(--muted);display:grid;gap:4px}
+.pl input{width:100%;font:600 1rem var(--body);padding:8px 10px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
+.pl input:focus{border-color:var(--c)}
+.keys{font:500 .7rem var(--mono);color:var(--muted);display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+
+/* Fragekarte */
+.qcard{overflow:hidden;position:relative}
+.qcard>header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line)}
+.qmid{flex:1 1 200px;min-width:0;display:grid;gap:6px}
+.qmid .hint{margin:0;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts{display:flex;gap:8px;align-items:center;margin-left:auto}
+.eyebrow{font:600 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--leaf)}
+.qno{font-family:var(--display);font-weight:700;font-size:1.22rem;white-space:nowrap}
+.qno small{font-weight:500;font-size:.85rem;color:var(--muted)}
+.track{display:flex;gap:8px;min-width:0}
+.track .grp{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+.track b{height:6px;border-radius:3px;background:var(--line)}
+.track b.done{background:var(--leaf)}
+.track b.cur{background:var(--sun)}
+@media (max-width:620px){.track{display:none}.qcard{order:-1}}
+.pts{font:700 .78rem var(--mono);color:#7a4e00;background:#fff1c9;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.ring{position:relative;width:42px;height:42px;flex:none}
+.ring svg{width:42px;height:42px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:4}
+.ring .bgc{stroke:var(--line)}
+.ring .fg{stroke:var(--sun);stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+.ring.out .fg{stroke:var(--line)}
+.ring span{position:absolute;inset:0;display:grid;place-items:center;font:700 .72rem var(--mono);font-variant-numeric:tabular-nums}
+.ring.out span{color:var(--muted)}
+.qgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"qq qo" "qe qo"}
+.qq{grid-area:qq;padding:16px 18px;min-width:0}
+.qe{grid-area:qe;padding:0 18px 16px;min-width:0}
+.qo{grid-area:qo;padding:14px;border-left:1px solid var(--line);display:grid;gap:8px;align-content:start;list-style:none;margin:0;background:var(--soft);min-width:0}
+@media (max-width:860px){.qgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"qq" "qo" "qe"}.qo{border-left:0;border-top:1px solid var(--line)}.qe{padding-top:14px}.qe:empty{display:none}}
+.qtext{font-size:clamp(1.05rem,1.55vw,1.25rem);font-weight:500;line-height:1.4}
+pre{font-family:var(--mono);background:var(--code-bg);color:var(--ink);border-radius:12px;border-left:4px solid var(--leaf);padding:12px 14px;margin:12px 0 0;overflow-x:auto;font-size:.88rem;line-height:1.5}
+pre code{all:unset}
+pre .kw{color:var(--tk-kw);font-weight:600}pre .str{color:var(--tk-str)}pre .num{color:var(--tk-num)}pre .com{color:var(--tk-com);font-style:italic}pre .typ{color:var(--tk-typ)}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1.5px solid var(--line);border-radius:14px;background:#fff;min-width:0;transition:border-color .3s,background .3s,opacity .3s,box-shadow .3s}
+.opt .let{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 .85rem var(--mono);background:var(--soft);color:var(--ink)}
+.opt .let svg{width:16px;height:16px}
+.opt .txt{min-width:0;overflow-wrap:anywhere;padding-top:2px}
+.opt .txt code{white-space:normal}
+.opt .chips{margin-left:auto;display:flex;gap:4px;flex:none}
+.opt.right{border-color:var(--leaf);background:var(--leaf-bg);box-shadow:0 0 0 4px rgba(31,138,85,.14)}
+.rev .opt.right{animation:hit .7s ease}
+.opt.right .let{background:var(--leaf);color:#fff}
+.opt.wrong{opacity:.5}
+@keyframes hit{0%{transform:scale(.97)}45%{transform:scale(1.025)}100%{transform:scale(1)}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.chip{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 .72rem var(--mono);color:#fff;background:var(--c)}
+.qcard.rev::before{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;background:linear-gradient(100deg,transparent,rgba(255,214,110,.42),transparent);animation:sweep 1.1s ease-out forwards;pointer-events:none;z-index:2}
+@keyframes sweep{from{transform:translateX(-110%)}to{transform:translateX(300%)}}
+.expl{background:var(--sun-bg);border:1px solid var(--sun-line);border-radius:14px;padding:12px 14px;display:grid;gap:6px}
+.rev .expl{animation:rise .45s ease .15s backwards}
+.expl .head{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.tag{font:600 .72rem var(--mono);padding:2px 8px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.ref{border-color:var(--leaf);color:var(--leaf)}
+.quip{color:var(--muted);font-style:italic}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 8px 8px 18px;border-radius:999px}
+@media (max-width:620px){.bar{border-radius:20px;padding:12px}}
+.hint{font-size:.84rem;color:var(--muted);margin-right:auto}
+.main{font:700 1rem var(--display);padding:11px 26px;border:0;border-radius:999px;background:linear-gradient(180deg,#ffcd52,#ffa726);color:var(--sun-ink);cursor:pointer;box-shadow:0 8px 20px -8px rgba(255,150,20,.85),inset 0 1px 0 rgba(255,255,255,.65);transition:transform .12s,box-shadow .2s}
+.main:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 12px 24px -8px rgba(255,150,20,.9),inset 0 1px 0 rgba(255,255,255,.65)}
+.main:active:not(:disabled){transform:scale(.97)}
+.main:disabled{background:var(--soft);color:var(--muted);box-shadow:none;cursor:not-allowed}
+.main.sm{font-size:.88rem;padding:8px 16px}
+.ghost{font:500 .86rem var(--body);padding:9px 14px;border:1.5px solid var(--line);border-radius:999px;background:#fff;color:var(--muted);cursor:pointer}
+.ghost:hover{border-color:var(--leaf);color:var(--ink)}
+
+/* Start, Zwischenkarten, Auswertung */
+.hero{padding:22px 24px;display:grid;gap:10px}
+.hero h1{font-size:clamp(1.7rem,4.2vw,2.6rem);font-weight:800}
+.hero p{color:var(--muted);max-width:68ch;font-size:1.02rem}
+.hero .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:4px}
+.hero .row .hint{margin:0}
+.note{color:var(--muted);font-size:.86rem;margin-top:12px}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:620px){.levels{grid-template-columns:minmax(0,1fr)}}
+.lv{padding:12px 14px;border-radius:14px;background:var(--soft)}
+.lv .n{font:500 .72rem var(--mono);color:var(--muted)}
+.lv h3{font-size:1.1rem;margin:2px 0 4px}
+.lv p{color:var(--muted);font-size:.9rem;max-width:none}
+.inter{padding:clamp(22px,5vw,44px);display:grid;gap:10px}
+.inter .big{font-family:var(--display);font-weight:800;font-size:clamp(2.4rem,8vw,4.6rem);line-height:1.05;background:linear-gradient(90deg,#ff9a2e,#f25c7a 55%,#8a5cf0);-webkit-background-clip:text;background-clip:text;color:transparent;justify-self:start;animation:rise .7s ease}
+.inter p{color:var(--muted);max-width:60ch;font-size:1.05rem}
+.inter .main{justify-self:start;margin-top:6px}
+.panel{padding:18px 20px}
+.panel h2{font-size:1.1rem;margin-bottom:12px}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.pod{display:grid;gap:6px;text-align:center}
+.pod .nm{font-family:var(--display);font-weight:700;font-size:1.1rem;color:var(--c);overflow-wrap:anywhere}
+.pod .colm{border-radius:16px 16px 6px 6px;background:var(--c);color:#fff;display:grid;place-items:center;align-content:center;gap:2px;font-family:var(--display);font-weight:800;animation:grow .8s cubic-bezier(.2,.9,.3,1) backwards;transform-origin:bottom}
+@keyframes grow{from{transform:scaleY(0)}}
+.pod .plc{font-size:clamp(1.6rem,4.5vw,2.4rem);line-height:1}
+.pod .pt{font:600 .8rem var(--mono)}
+.pod .vd{color:var(--muted);font-size:.86rem}
+.matrix{display:grid;gap:8px;overflow-x:auto}
+.mrow{display:grid;grid-template-columns:100px repeat(30,minmax(14px,1fr));gap:3px;align-items:center;min-width:620px}
+.mrow span{font-weight:600;font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow i{height:16px;border-radius:5px;background:var(--soft);border:1.5px solid var(--line)}
+.mrow i.ok{background:var(--c);border-color:var(--c)}
+.mrow i.late{background:#fff;background:color-mix(in srgb,var(--c) 28%,#fff);border-color:var(--c)}
+.mrow i.gap{margin-left:6px}
+.mrow.hd i{background:transparent;border:0;font:normal .62rem var(--mono);color:var(--muted);text-align:center;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:.82rem;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px;border:1.5px solid var(--line);background:var(--soft)}
+.legend i.a{background:var(--muted);border-color:var(--muted)}
+.legend i.c{background:#dfe5dc;border-color:var(--muted)}
+.rvlist{display:grid;gap:8px}
+.rv{border:1.5px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.rv summary{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;cursor:pointer}
+.rv summary::-webkit-details-marker{display:none}
+.rv .who{display:flex;gap:4px}
+.rv .state{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted)}
+.rv .body{padding:12px 14px 14px;display:grid;gap:10px;border-top:1px solid var(--line)}
+.rv .body p{max-width:72ch}
+.rv .ans{display:flex;gap:10px;align-items:flex-start;font-weight:600}
+.rv .ans .let{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 .82rem var(--mono);background:var(--leaf);color:#fff}
+.rv.done{border-color:var(--leaf);background:var(--leaf-bg)}
+.rv.done .state{color:var(--leaf);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.qcard.rev::before{display:none}}
+</style>
+</head>
+<body>
+
+<canvas id="fx" hidden></canvas>
+<div class="band" id="band">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="hdr gutter">
+    <div class="pill brand"><i aria-hidden="true"></i>Morgenrot<span>&nbsp;· Quizrunde 2</span></div>
+    <div class="pill" id="ctl"></div>
+  </div>
+  <button class="pill" id="back" type="button" hidden>Zurück zur Auswertung</button>
+</div>
+<main class="gutter"><div class="inner" id="app"></div></main>
+
+<script>
+const Q = [
+// ---------- Teil 1: Säen ----------
+{l:1,t:"Datentyp boolean",q:"Im Gemeinschaftsgarten von Morgenrot merkt sich jedes Beet, ob es heute schon gegossen wurde. Welcher Datentyp passt für das Attribut `gegossen`?",o:["`int`","`String`","`boolean`","`double`"],a:2,
+ e:"Ja oder nein: `boolean` kennt genau die Werte `true` und `false`. Faustregel beim Modellieren: „ob …“ wird `boolean`.",k:"Kap. 1, 56"},
+{l:1,t:"Klasse und Objekt",q:"`Baum` beschreibt, was jeder Baum hat und kann. Die Linde am Dorfplatz ist ein Exemplar davon. Wie heißen Bauplan und Exemplar?",o:["Objekt und Klasse","Klasse und Objekt","Methode und Attribut","Paket und Import"],a:1,
+ e:"Die Klasse ist der Bauplan, jedes Objekt ein danach erzeugtes Exemplar mit eigenen Werten. Aus einem Plan werden beliebig viele Bäume.",k:"Kap. 2"},
+{l:1,t:"print und println",q:"Wie sieht die Ausgabe aus?",c:'System.out.print("Guten ");\nSystem.out.println("Morgen,");\nSystem.out.println("Welt!");',o:["Eine Zeile: „Guten Morgen, Welt!“","Drei Zeilen: „Guten“, „Morgen,“, „Welt!“","Zwei Zeilen: „Guten Morgen,“ und „Welt!“","Zwei Zeilen: „Guten“ und „Morgen, Welt!“"],a:2,
+ e:"`print` bleibt in der Zeile, `println` beginnt danach eine neue. Also steht „Guten Morgen,“ in der ersten und „Welt!“ in der zweiten Zeile.",k:"Kap. 1"},
+{l:1,t:"Algorithmus",q:"Das Brotrezept der Dorfbäckerei legt genau fest, was nacheinander zu tun ist. Was macht eine solche Vorschrift zu einem Algorithmus?",o:["Sie ist in Java geschrieben","Sie enthält mindestens eine Schleife","Ein Computer führt sie aus","Jeder Schritt ist eindeutig, und nach endlich vielen Schritten ist Schluss"],a:3,
+ e:"Ein Algorithmus ist eine detaillierte, explizite Vorschrift zur Lösung eines Problems in endlich vielen Schritten. Mit Java oder Computern hat das zunächst nichts zu tun.",k:"Kap. 8"},
+{l:1,t:"Konstruktor",q:"Welche Methode läuft genau einmal, nämlich beim Erzeugen mit `new`, heißt wie die Klasse und hat keinen Rückgabetyp?",o:["Der Konstruktor","Die `main`-Methode","Der Getter","`toString`"],a:0,
+ e:'`new Baum("Linde")` ruft den Konstruktor `Baum(String a)` auf. Er bringt das neue Objekt in einen sinnvollen Anfangszustand.',k:"Kap. 2"},
+{l:1,t:"Vergleichsoperatoren",q:"Das Solardach meldet einen guten Tag mit `if (sonnenstunden >= 6)`. Wann ist die Bedingung wahr?",o:["Nur bei genau 6","Bei mehr als 6","Bei weniger als 6","Bei 6 oder mehr"],a:3,
+ e:"`>=` heißt „größer oder gleich“. Die Vergleichsoperatoren `<`, `<=`, `>`, `>=`, `==` und `!=` liefern immer einen `boolean`.",k:"Kap. 4"},
+{l:1,t:"Kardinalität",q:"An der Assoziation „Garten enthält Beet“ steht beim Beet `0..*`. Was bedeutet das?",o:["Ein Garten enthält genau ein Beet","Ein Garten enthält beliebig viele Beete, auch keines","Ein Garten enthält höchstens ein Beet","Ein Beet liegt in beliebig vielen Gärten"],a:1,
+ e:"Die Kardinalität steht bei der Klasse, die gezählt wird: `0..*` Beete je Garten. Im Code wird daraus eine `ArrayList<Beet>`.",k:"Kap. 4, 18"},
+{l:1,t:"Getter und Setter",q:"Das Attribut `hoehe` eines Baums ist `private`. Wie heißt nach Konvention die Methode, die den Wert liefert?",o:["`hoeheGet()`","`setHoehe()`","`getHoehe()`","`returnHoehe()`"],a:2,
+ e:"Der Getter `getX()` liefert den Wert, der Setter `setX(wert)` ändert ihn und kann unsinnige Werte ablehnen, etwa eine negative Höhe.",k:"Kap. 12"},
+{l:1,t:"Farben",q:"Im Fenster der Dorfschule soll eine gelbe Sonne leuchten. Welche Farbe ist Gelb?",o:["`new Color(0, 0, 255)`","`new Color(255, 255, 0)`","`new Color(0, 0, 0)`","`new Color(255, 0, 255)`"],a:1,
+ e:"`new Color(r, g, b)` mit Anteilen von 0 bis 255. Rot und Grün voll, Blau aus ergibt Gelb. `0, 0, 0` ist Schwarz, `255, 255, 255` Weiß.",k:"Kap. 23"},
+{l:1,t:"Objektdiagramm",q:"Woran erkennt man im Objektdiagramm ein Objekt?",o:["Kasten mit drei Fächern: Name, Attribute, Methoden","Ellipse mit einem Funktionsnamen","Abgerundetes Rechteck mit einem Zustandsnamen","Unterstrichener Kopf `linde : Baum`, darunter die aktuellen Attributwerte"],a:3,
+ e:"Objektdiagramm: `bezeichner : Klasse` unterstrichen, darunter Werte, keine Methoden. Die anderen drei sind Klassenkasten, Funktion im Datenflussdiagramm und Zustand.",k:"Kap. 2, 6, 27"},
+// ---------- Teil 2: Wachsen ----------
+{l:2,t:"Verknüpfung mit +",q:"Was wird ausgegeben?",c:'System.out.println("Ernte: " + 2 + 3);',o:["`Ernte: 5`","`Ernte: 23`","`Ernte: 2 + 3`","Compilerfehler"],a:1,
+ e:'Ausgewertet wird von links nach rechts: `"Ernte: " + 2` ist schon ein String, also wird auch die 3 angehängt. Mit Klammern `(2 + 3)` wird zuerst gerechnet.',k:"Kap. 1"},
+{l:2,t:"null",q:"Für den neuen Apfelbaum gibt es schon eine Variable, aber noch kein Objekt. Was passiert?",c:"Baum b = null;\nb.giessen();",o:["Nichts, der Aufruf wird übersprungen","Compilerfehler","Java erzeugt automatisch einen Baum","Das Programm bricht mit einer NullPointerException ab"],a:3,
+ e:"`null` zeigt auf kein Objekt. Ein Methodenaufruf darüber bricht das Programm zur Laufzeit ab. Erst pflanzen, dann gießen: `b = new Baum(…)`.",k:"Kap. 3"},
+{l:2,t:"else if",q:"Was meldet die Wetterstation?",c:'int grad = 22;\nif (grad > 25)      { System.out.print("heiß"); }\nelse if (grad > 15) { System.out.print("mild"); }\nelse if (grad > 5)  { System.out.print("kühl"); }\nelse                { System.out.print("kalt"); }',o:["`mild`","`mildkühl`","`kühl`","`heiß`"],a:0,
+ e:"In einer `else if`-Kette läuft nur der erste zutreffende Zweig. 22 > 15 trifft zu, der Rest wird übersprungen, obwohl auch 22 > 5 stimmt.",k:"Kap. 20"},
+{l:2,t:"while-Schleife",q:"Vier Tage Ernte, jeden Tag ein Korb mehr. Was wird ausgegeben?",c:"int summe = 0;\nint i = 1;\nwhile (i <= 4) {\n    summe += i;\n    i++;\n}\nSystem.out.println(summe);",o:["`4`","`6`","`10`","`15`"],a:2,
+ e:"`i` läuft von 1 bis 4, also 1 + 2 + 3 + 4 = 10. `summe += i` ist die Kurzform von `summe = summe + i`. Bei `i = 5` ist die Bedingung falsch.",k:"Kap. 9, 20"},
+{l:2,t:"toString und Object",q:"`System.out.println(linde);` gibt ohne eigenes `toString()` etwas wie `Baum@1b6d3586` aus. Woher hat `Baum` diese Methode?",o:["Von `Object` geerbt, wie jede Klasse","Aus dem Paket `java.util`","Der Compiler erzeugt sie aus den Attributen","Aus der `main`-Methode"],a:0,
+ e:"Jede Klasse ohne `extends` erbt von `Object` und besitzt damit `toString` und `equals`. `println` ruft `toString` automatisch auf. Wer sie überschreibt, bekommt lesbaren Text.",k:"Kap. 11, 14"},
+{l:2,t:"for-each-Schleife",q:"`beet` ist eine `ArrayList<Pflanze>`. Was passiert?",c:"for (Pflanze p : beet) {\n    p.giessen();\n}",o:["Nur die erste Pflanze wird gegossen","Compilerfehler, weil der Index fehlt","Jede Pflanze der Liste wird einmal gegossen","Die Schleife läuft endlos"],a:2,
+ e:"Die for-each-Schleife durchläuft alle Elemente ohne Index. `p` verweist nacheinander auf jede Pflanze. Das geht für Listen und für Arrays.",k:"Kap. 18"},
+{l:2,t:"Abstrakte Methode",q:"`abstract class Pflanze` enthält `abstract void wachsen();`. Was gilt für die nicht abstrakte Unterklasse `Sonnenblume`?",o:["Sie erbt eine leere Version von `wachsen()`","Sie muss `wachsen()` überschreiben, sonst Compilerfehler","Sie darf `wachsen()` nicht enthalten","Von ihr lassen sich keine Objekte erzeugen"],a:1,
+ e:"Eine abstrakte Methode hat nur eine Kopfzeile. Jede nicht abstrakte Unterklasse muss festlegen, wie sie es macht. So wächst jede Pflanze auf ihre Art.",k:"Kap. 15"},
+{l:2,t:"Realisierung",q:"Im Klassendiagramm führt eine gestrichelte Linie mit hohlem Dreieck von `Solardach` zu «interface» `Stromquelle`. Was bedeutet das?",o:["`Solardach` erbt von `Stromquelle`","`Solardach` hat ein Attribut vom Typ `Stromquelle`","`Stromquelle` benutzt `Solardach`","`Solardach` implementiert das Interface `Stromquelle`"],a:3,
+ e:"Gestrichelt mit hohlem Dreieck heißt Realisierung (`implements`), durchgezogen mit hohlem Dreieck Vererbung (`extends`). Auch ein `Windrad` kann eine `Stromquelle` sein.",k:"Kap. 16"},
+{l:2,t:"Aufrunden",q:"Fürs Dorffest werden rechnerisch 2,4 Bleche Kuchen gebraucht, gebacken werden nur ganze. Was liefert `Math.ceil(2.4)`?",o:["`2.0`","`2.4`","`2.5`","`3.0`"],a:3,
+ e:"`Math.ceil` rundet immer auf die nächste ganze Zahl auf, damit es für alle reicht. `Math.round(2.4)` ergäbe 2. Im Datenflussdiagramm heißt die Funktion AUFRUNDEN.",k:"Kap. 6"},
+{l:2,t:"Zustandsübergang",q:"Im Zustandsdiagramm der Leihstation steht an einem Pfeil: `Karte erkannt / Fach öffnen`. Was steht hinter dem Schrägstrich?",o:["Der nächste Zustand","Die Aktion, die beim Übergang ausgeführt wird","Eine Bedingung, die erfüllt sein muss","Der Name des Objekts"],a:1,
+ e:"Ein Übergang ist mit Auslöser bzw. Bedingung / Aktion beschriftet. Vor dem Strich steht, was den Wechsel auslöst, dahinter, was dabei geschieht.",k:"Kap. 27"},
+// ---------- Teil 3: Blühen ----------
+{l:3,t:"Tauschen",q:"Zwei Beete sollen ihre Plätze tauschen. Was wird ausgegeben?",c:'int a = 3;\nint b = 7;\na = b;\nb = a;\nSystem.out.println(a + " " + b);',o:["`7 3`","`3 7`","`7 7`","`3 3`"],a:2,
+ e:"Nach `a = b` ist die 3 überschrieben und verloren. Tauschen braucht eine Hilfsvariable: `int h = a; a = b; b = h;`.",k:"Kap. 10"},
+{l:3,t:"Geschachtelte Schleife",q:"Drei Reihen, in jeder Reihe vier Pflanzlöcher. Was wird ausgegeben?",c:"int setzlinge = 0;\nfor (int i = 0; i < 3; i++) {\n    for (int j = 0; j < 4; j++) {\n        setzlinge++;\n    }\n}\nSystem.out.println(setzlinge);",o:["`12`","`7`","`4`","`3`"],a:0,
+ e:"Für jede der 3 Reihen läuft die innere Schleife vollständig durch, das ergibt 3 · 4 = 12. Die äußere Schleife wählt die Zeile, die innere durchläuft die Spalten.",k:"Kap. 5"},
+{l:3,t:"Standardkonstruktor",q:"Was passiert in der letzten Zeile?",c:"public class Baum {\n    private String art;\n    public Baum(String a) { this.art = a; }\n}\n// an anderer Stelle:\nBaum b = new Baum();",o:["`b.art` ist `null`","`b.art` ist ein leerer String","Compilerfehler: Es gibt keinen Konstruktor ohne Parameter","`b` ist `null`"],a:2,
+ e:'Den parameterlosen Standardkonstruktor ergänzt Java nur, solange kein eigener Konstruktor existiert. Hier muss es `new Baum("Linde")` heißen.',k:"Kap. 2"},
+{l:3,t:"super und dynamischer Typ",q:"Was wird ausgegeben?",c:'class Pflanze {\n    public String toString() { return "Pflanze"; }\n}\nclass Baum extends Pflanze {\n    @Override\n    public String toString() {\n        return super.toString() + " mit Stamm";\n    }\n}\nPflanze p = new Baum();\nSystem.out.println(p);',o:["`Pflanze`","`Pflanze mit Stamm`","` mit Stamm`","`Baum@1b6d3586`"],a:1,
+ e:"Der dynamische Typ ist `Baum`, also läuft dessen `toString`. `super.toString()` holt zuerst den Text der Oberklasse und erweitert ihn, statt alles neu zu schreiben.",k:"Kap. 14, 15"},
+{l:3,t:"equals ohne Überschreiben",q:"Die Klasse `Beet` überschreibt `equals` nicht. Was wird ausgegeben?",c:'Beet a = new Beet("Tomaten");\nBeet b = new Beet("Tomaten");\nSystem.out.println(a.equals(b));',o:["`false`","`true`","Compilerfehler: `equals` fehlt","NullPointerException"],a:0,
+ e:"Ohne Anpassung prüft das von `Object` geerbte `equals` dasselbe wie `==`. Zwei `new` ergeben zwei Objekte. Erst ein eigenes `equals` (mit `hashCode`) vergleicht die Inhalte.",k:"Kap. 3, 21"},
+{l:3,t:"ArrayList: remove",q:"Der Apfel wird verschenkt. Was wird ausgegeben?",c:'ArrayList<String> korb = new ArrayList<>();\nkorb.add("Apfel");\nkorb.add("Birne");\nkorb.add("Kirsche");\nkorb.remove(0);\nSystem.out.println(korb.get(0) + " " + korb.size());',o:["`Apfel 3`","`Birne 3`","`null 2`","`Birne 2`"],a:3,
+ e:"`remove(0)` entfernt das erste Element, die übrigen rücken auf. Die Liste hat noch 2 Einträge, und an Index 0 liegt jetzt die Birne. Ein Array kann nicht schrumpfen.",k:"Kap. 18"},
+{l:3,t:"Bedingungsoperator",q:"Auf dem Markt gilt: Wer mehr als zwei Brote nimmt, bekommt 25 % Rabatt. Was wird ausgegeben?",c:"int brote = 4;\ndouble preis = brote * 3.0 * (brote > 2 ? 0.75 : 1.0);\nSystem.out.println(preis);",o:["`12.0`","`8.25`","`9.0`","`3.0`"],a:2,
+ e:"`B ? x : y` ist die WENN-Funktion des Datenflussdiagramms. 4 > 2 ist wahr, also gilt der Faktor 0,75 (25 % Abzug heißt MAL 1 − 0,25). 4 · 3,0 · 0,75 = 9,0.",k:"Kap. 6, 7, 21"},
+{l:3,t:"Beziehungsklasse",q:"Im Leihladen von Morgenrot leihen Mitglieder Werkzeuge aus. Zu jeder Ausleihe soll das Datum gespeichert werden. Wohin gehört `ausleihdatum`?",o:["In eine eigene Klasse `Ausleihe` zwischen beiden","In die Klasse `Mitglied`","In die Klasse `Werkzeug`","Doppelt: in `Mitglied` und in `Werkzeug`"],a:0,
+ e:"Das Datum beschreibt weder das Mitglied noch das Werkzeug, sondern die Beziehung. Eine Beziehung mit eigenen Daten wird eine eigene Klasse. So bleiben auch frühere Ausleihen erhalten.",k:"Kap. 58"},
+{l:3,t:"Rolle statt Unterklasse",q:"Im Sportverein sind `Mitglied` und `Trainer` Unterklassen von `Person`. Jana ist beides zugleich. Warum passt das Modell nicht, und was hilft?",o:["Es passt: Jana wird zweimal als Objekt angelegt","`Trainer` muss von `Mitglied` erben","Ein Objekt hat genau eine Klasse. Rollen modelliert man als Assoziationen der Person","Java erlaubt mehrere Oberklassen, das Diagramm muss nur ergänzt werden"],a:2,
+ e:"Ein Objekt hat genau eine Klasse, eine Klasse in Java genau eine Oberklasse. Was man annehmen und ablegen kann, ist eine Rolle: `Person` 1 — 0..1 `Mitgliedschaft`, `Person` 1 — 0..1 `Traineramt`.",k:"Kap. 59"},
+{l:3,t:"Gemeinsames Objekt",q:"Tic-Tac-Toe: Alle neun Knöpfe bekommen im Konstruktor dieselbe Referenz `m` auf ein `MODEL`. Was wäre, wenn jeder Knopf stattdessen `new MODEL()` aufriefe?",o:["Jeder Knopf hätte sein eigenes Spiel, ein gemeinsamer Spielstand käme nie zustande","Nichts, die Modelle gleichen sich automatisch ab","Compilerfehler: `MODEL` darf nur einmal erzeugt werden","Das Spiel liefe neunmal so schnell"],a:0,
+ e:"Neun `new` ergeben neun getrennte Spielstände. Erst das eine gemeinsame Objekt macht aus neun Knöpfen ein Spiel. Im Objektdiagramm zeigen alle Links auf dasselbe `m`.",k:"Kap. 25"}
+];
+const LV = {
+ 1:{n:"Säen",d:"Zehn Fragen zum Ankommen: Datentypen, Klassen und Objekte, erste Diagramme. Jede richtige Antwort setzt eine Wiesenblume.",p:"1 Punkt pro Blüte"},
+ 2:{n:"Wachsen",d:"Jetzt treibt es aus: Zeichenketten, Schleifen, Vererbung, Interfaces. Richtige Antworten bringen große Blüten.",p:"2 Punkte pro Blüte"},
+ 3:{n:"Blühen",d:"Code im Kopf ausführen und Modelle beurteilen. Wer hier richtig liegt, pflanzt einen Blütenbaum.",p:"3 Punkte pro Blütenbaum"}};
+const QUIP = {
+ 3:["Alle drei richtig. Über Morgenrot steht ein Regenbogen.","Gemeinsam gewusst. Im Dorf läutet jemand die Glocke.","Dreimal Blüte. So sieht ein guter Morgen aus."],
+ 2:["Zwei Blüten und ein Keimling, der gleich versteht, warum.","Fast alle. Wer es wusste, erklärt es kurz in eigenen Worten.","Die Bienen haben zwei neue Ziele."],
+ 1:["Eine Blüte, zwei Keimlinge. Wer richtig lag, erklärt es den anderen.","Einer wusste es. Gleich wissen es drei.","Ein Anfang ist gemacht, zwei Keimlinge stehen bereit."],
+ 0:["Noch keine Blüte, dafür drei Keimlinge. Die Erklärung ist ihr Wasser.","Niemand lag richtig, und trotzdem ist der Boden jetzt bestellt.","Drei Keimlinge auf einmal. Lest die Erklärung gemeinsam."]};
+
+/* ================= Hilfen ================= */
+const TAU = Math.PI*2, clamp = (x,a=0,b=1) => Math.min(b,Math.max(a,x)), lerp = (a,b,k) => a+(b-a)*k, fr = x => x-Math.floor(x);
+const ease = x => x<.5 ? 2*x*x : 1-Math.pow(-2*x+2,2)/2;
+const backOut = x => { const c = 1.70158; return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2); };
+const h01 = s => fr(Math.sin(s*127.1+311.7)*43758.5453);
+const rnd = a => a[Math.floor(Math.random()*a.length)];
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const md = s => esc(s).replace(/`([^`]+)`/g,"<code>$1</code>");
+const KW = "abstract boolean break case char class do double else extends final for if implements import int interface new null private protected public return static super this true false void while";
+function hl(src){
+  const re = new RegExp('(\\/\\/.*$)|("(?:[^"\\\\]|\\\\.)*")|\\b('+KW.split(" ").join("|")+')\\b|\\b(\\d+(?:\\.\\d+)?)\\b|\\b([A-Z][A-Za-z0-9]*)\\b',"gm");
+  let out = "", last = 0, m;
+  while ((m = re.exec(src))){
+    out += esc(src.slice(last,m.index));
+    out += `<span class="${m[1]?"com":m[2]?"str":m[3]?"kw":m[4]?"num":"typ"}">${esc(m[0])}</span>`; last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = id => document.getElementById(id);
+const KEYS = ["1234","vbnm","7890"], L = "ABCD", QTIME = 90, MAXP = Q.reduce((s,q)=>s+q.l,0);
+const PHEX = ["#2f7fe0","#ee7f12","#9a4fe0"];
+const FLOWER = `<svg class="fl" viewBox="0 0 24 24" aria-hidden="true"><g style="fill:var(--c)"><circle cx="12" cy="6" r="4.2"/><circle cx="17.7" cy="10.2" r="4.2"/><circle cx="15.5" cy="16.9" r="4.2"/><circle cx="8.5" cy="16.9" r="4.2"/><circle cx="6.3" cy="10.2" r="4.2"/></g><circle cx="12" cy="12" r="3.4" fill="#ffd84a"/></svg>`;
+const SPROUT = `<svg class="fl" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V12" stroke="#2f9e5b" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M12 13C12 8 8.5 6 4 6c0 5 3 7 8 7z" fill="#48b56a"/><path d="M12 15c0-4 3-6 8-6 0 4-3 6-8 6z" fill="#74d184"/></svg>`;
+const CHECK = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/* ================= Zustand ================= */
+let prefs = {names:["Spieler 1","Spieler 2","Spieler 3"], music:true, sfx:true};
+try { const p = JSON.parse(localStorage.getItem("morgenrot.v1")||"null"); if (p){ if (typeof p.music==="boolean") prefs.music = p.music; if (typeof p.sfx==="boolean") prefs.sfx = p.sfx; } } catch(e){}
+const savePrefs = () => { try { localStorage.setItem("morgenrot.v1", JSON.stringify({music:S.music, sfx:S.sfx})); } catch(e){} };
+const fresh = names => ({phase:"setup", names, i:0, picks:{}, revealed:false, scores:[0,0,0], hist:[], garden:[], done:{}, rainbows:0, complete:false, quip:"", t0:0, music:prefs.music, sfx:prefs.sfx});
+let S = fresh(prefs.names.slice(0,3));
+let qStart = Date.now();
+const app = $("app"), ctl = $("ctl"), band = $("band");
+const objName = n => n.trim().toLowerCase().replace(/\s+/g,"") || "spieler";
+const chip = p => `<span class="chip" style="--c:var(--p${p+1})" title="${esc(S.names[p])}">${esc(S.names[p][0].toUpperCase())}</span>`;
+const fmt = s => String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+const bloomCount = () => S.garden.filter(p=>p.b).length, seedCount = () => S.garden.filter(p=>!p.b).length;
+
+/* ================= Klang ================= */
+const STEP = .42;
+function makeAudio(ctx){
+  const out = ctx.createDynamicsCompressor();
+  out.threshold.value = -16; out.knee.value = 18; out.ratio.value = 5; out.attack.value = .006; out.release.value = .25;
+  const master = ctx.createGain(), ML = .72; master.gain.value = .8;
+  out.connect(master); master.connect(ctx.destination);
+  const music = ctx.createGain(), fx = ctx.createGain();
+  music.gain.value = ML; music.connect(out); fx.connect(out);
+  const dly = ctx.createDelay(1.5), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(), mS = ctx.createGain(), fS = ctx.createGain();
+  dly.delayTime.value = .36; fb.gain.value = .33; lp.type = "lowpass"; lp.frequency.value = 2400; wet.gain.value = .5; mS.gain.value = .22; fS.gain.value = .34;
+  music.connect(mS); mS.connect(dly); fx.connect(fS); fS.connect(dly);
+  dly.connect(lp); lp.connect(fb); fb.connect(dly); lp.connect(wet); wet.connect(out);
+  const hz = m => 440*Math.pow(2,(m-69)/12), now = () => ctx.currentTime;
+  function voice(t,f,type,a,peak,d,dest,f1){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f,t); if (f1) o.frequency.exponentialRampToValueAtTime(f1,t+a+d*.6);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(peak,t+a); g.gain.exponentialRampToValueAtTime(.0001,t+a+d);
+    o.connect(g); g.connect(dest); o.start(t); o.stop(t+a+d+.05);
+  }
+  const pluck = (t,m,v=1,dest=music) => { const f = hz(m); voice(t,f,"sine",.004,.085*v,1.5,dest); voice(t,f*2,"sine",.003,.028*v,.5,dest); voice(t,f*3.01,"sine",.002,.011*v,.18,dest); };
+  const bell = (t,m,v=1,dest=fx) => { const f = hz(m); voice(t,f,"sine",.004,.105*v,2.2,dest); voice(t,f*2.76,"sine",.003,.02*v,1.1,dest); voice(t,f*5.4,"sine",.002,.007*v,.4,dest); };
+  const tock = (t,m,v=1) => { const f = hz(m); voice(t,f,"sine",.003,.13*v,.32,fx); voice(t,f*4,"sine",.002,.028*v,.05,fx); };
+  function pad(t,ms,dur,v=1){
+    ms.forEach(m => { const f = hz(m), o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = "triangle"; o2.type = "sine"; o.frequency.value = f; o2.frequency.value = f*1.003; fl.type = "lowpass"; fl.frequency.value = 900;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.028*v,t+1.6); g.gain.setValueAtTime(.028*v,t+dur-.4); g.gain.linearRampToValueAtTime(0,t+dur+2.2);
+      o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(music); o.start(t); o2.start(t); o.stop(t+dur+2.3); o2.stop(t+dur+2.3); });
+  }
+  function chirp(t,f0,f1,d,v,pan){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+d);
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+d*.3); g.gain.linearRampToValueAtTime(0,t+d);
+    o.connect(g);
+    if (ctx.createStereoPanner){ const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(music); } else g.connect(music);
+    o.start(t); o.stop(t+d+.02);
+  }
+  function bird(t,kind){
+    const pan = Math.random()*1.6-.8, f = 2200+Math.random()*1400, v = .018+Math.random()*.014;
+    if (kind===0){ const n = 3+Math.floor(Math.random()*3); for (let i=0;i<n;i++) chirp(t+i*.13,f,f*1.28,.075,v,pan); }
+    else if (kind===1){ const n = 8+Math.floor(Math.random()*5); for (let i=0;i<n;i++) chirp(t+i*.055,f*(i%2?1.12:1),f*(i%2?1.05:1.08),.04,v*.8,pan); }
+    else { chirp(t,f*.8,f*1.05,.2,v,pan); chirp(t+.28,f*1.05,f*.86,.24,v,pan); }
+  }
+  // D-Dur, I – vi – IV – V(sus2). Melodie in der Pentatonik D E Fis A H.
+  const SC = [62,64,66,69,71,74,76,78,81,83];
+  const CH = [ {pad:[50,57,62,66], bass:50, tones:[0,2,3,5,7,8]}, {pad:[59,62,66,69], bass:47, tones:[4,5,7,2,9]},
+               {pad:[55,62,66,71], bass:43, tones:[4,5,0,9,2]}, {pad:[57,59,64,69], bass:45, tones:[3,4,1,6,8]} ];
+  let mel = 4;
+  function step(n,t,stage,light){
+    const c = CH[Math.floor(n/16)%4], s = n%16;
+    if (s===0){ pad(t,c.pad,16*STEP,stage>=4?1.3:1); if (stage>=2) voice(t,hz(c.bass),"triangle",.03,.06,3.2,music); }
+    if (s===8 && stage>=2) voice(t,hz(c.bass),"triangle",.03,.045,2.4,music);
+    const p = [0,.2,.3,.36,.46][stage]*(s%2===0?1.25:.7);
+    if (Math.random()<p){
+      mel = clamp(mel+rnd([-2,-1,-1,1,1,2]),0,9);
+      if (s%8===0 && Math.random()<.7) mel = rnd(c.tones);
+      pluck(t,SC[mel],.55+Math.random()*.45);
+    }
+    if (stage>=3 && s%2===0) pluck(t,c.pad[[0,2,1,3][(s/2)%4]],.3);
+    if (stage>=4 && s%4===2) bell(t,SC[rnd(c.tones)]+12,.2,music);
+    if (light>.1 && Math.random()<.03+.05*light) bird(t+Math.random()*.3,Math.floor(Math.random()*3));
+  }
+  const gliss = (t,v=.7) => [50,54,57,59,62,64,66,69,71,74,76,78,81,83,86].forEach((m,k)=>pluck(t+k*.075,m,v*(.5+k/30),fx));
+  const sfx = {
+    pick:p => tock(now()+.01,[62,66,69][p]),
+    unpick:() => tock(now()+.01,57,.6),
+    next:() => tock(now()+.01,67,.7),
+    reveal:oks => { const t = now()+.05;
+      if (!oks.length){ bell(t,69,.55); bell(t+.3,66,.55); bell(t+.6,69,.4); return; }
+      oks.forEach((p,k) => { bell(t+k*.16,[74,78,81][p]); voice(t+.55+k*.22,380,"sine",.02,.05,.3,fx,760); });
+      if (oks.length===3) [86,90,93,98].forEach((m,k)=>bell(t+.6+k*.09,m,.5)); },
+    intro:() => { const t = now()+.05; gliss(t); bird(t+.6,0); bird(t+1.2,2); bird(t+2,1); },
+    bloom:() => { const t = now()+.02; bell(t,81,.6); bell(t+.12,86,.5); voice(t,420,"sine",.02,.05,.35,fx,880); },
+    end:() => { const t = now()+.1; gliss(t,.8); [[62,66,69],[67,71,74],[69,76,81],[74,78,81,86]].forEach((ch,k)=>ch.forEach(m=>bell(t+1.2+k*.55,m,.5))); }
+  };
+  const setVol = (m,f) => { const t = now(); music.gain.setTargetAtTime(m?ML:0,t,.12); fx.gain.setTargetAtTime(f?1:0,t,.05); };
+  return {ctx, step, sfx, setVol, bird};
+}
+let AU = null, mStep = 0, mNext = 0;
+function audioInit(){
+  if (AU){ if (AU.ctx.state==="suspended") AU.ctx.resume(); return; }
+  try { const C = window.AudioContext||window.webkitAudioContext; if (!C) return; AU = makeAudio(new C()); AU.setVol(S.music,S.sfx); mNext = AU.ctx.currentTime+.2; } catch(e){ AU = null; }
+}
+const au = f => { if (AU && S.sfx){ try { f(AU); } catch(e){} } };
+const stage = () => S.phase==="end" ? 4 : S.phase==="setup" ? 0 : Q[Math.min(S.i,Q.length-1)].l;
+setInterval(() => {
+  if (!AU || !S.music || document.hidden || S.phase==="setup" || AU.ctx.state!=="running") return;
+  const ct = AU.ctx.currentTime; if (mNext<ct) mNext = ct+.05;
+  while (mNext<ct+.5){ AU.step(mStep++,mNext,stage(),tNow); mNext += STEP; }
+}, 120);
+document.addEventListener("pointerdown", audioInit, {passive:true});
+
+/* ================= Landschaft ================= */
+const scn = $("scene"), g = scn.getContext("2d");
+let W = 1, H = 1, DPR = 1;
+function sizeScene(){
+  const r = band.getBoundingClientRect(); W = Math.max(1,r.width); H = Math.max(1,r.height);
+  DPR = Math.min(2,window.devicePixelRatio||1); if (W*H*DPR*DPR>3.2e6) DPR = Math.max(1,Math.sqrt(3.2e6/(W*H)));
+  const cw = Math.round(W*DPR), ch = Math.round(H*DPR); if (scn.width!==cw || scn.height!==ch){ scn.width = cw; scn.height = ch; }
+}
+const hex = h => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix = (a,b,k) => [a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+const css = (c,a=1) => a>=1 ? `rgb(${c[0]|0},${c[1]|0},${c[2]|0})` : `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,a).toFixed(3)})`;
+const R = (...ps) => ps.map(([t,h]) => [t,hex(h)]);
+function ramp(st,t){ for (let i=1;i<st.length;i++) if (t<=st[i][0]) return mix(st[i-1][1],st[i][1],(t-st[i-1][0])/(st[i][0]-st[i-1][0])); return st[st.length-1][1]; }
+const PAL = {
+  skyTop:R([0,"#141a44"],[.18,"#27356f"],[.38,"#4372bf"],[.65,"#4a97e4"],[1,"#2e8de6"]),
+  skyMid:R([0,"#35295f"],[.18,"#7d5688"],[.38,"#e9a98a"],[.65,"#a5d3f4"],[1,"#8ecbf6"]),
+  skyLow:R([0,"#a4506f"],[.18,"#ff9a6a"],[.38,"#ffd88c"],[.65,"#eef5d6"],[1,"#e4f6ff"]),
+  far:R([0,"#262a59"],[.18,"#5b4f83"],[.38,"#8a84a6"],[.65,"#84b8a9"],[1,"#8cc7a8"]),
+  mid:R([0,"#1b2447"],[.18,"#33456a"],[.38,"#4a7a70"],[.65,"#52a070"],[1,"#5ab068"]),
+  ridge:R([0,"#15373a"],[.18,"#235247"],[.38,"#3a8451"],[.65,"#4fa952"],[1,"#5dbd50"]),
+  ground:R([0,"#0f2229"],[.18,"#1b3d39"],[.38,"#3f7a59"],[.65,"#8cc48f"],[1,"#d5edc7"]),
+  sun:R([0,"#ff7352"],[.18,"#ff8f4a"],[.38,"#ffc04d"],[.65,"#ffe488"],[1,"#fff5c4"]),
+  cloud:R([0,"#6d6498"],[.18,"#e59a9a"],[.38,"#ffe3cf"],[.65,"#ffffff"],[1,"#ffffff"])
+};
+const nFar = u => .5+.5*(.62*Math.sin(TAU*(u+.30))+.28*Math.sin(TAU*(2.3*u+.1))+.10*Math.sin(TAU*(5.1*u+.7)));
+const nMid = u => .5+.5*(.55*Math.sin(TAU*(1.4*u+.62))+.30*Math.sin(TAU*(3.1*u+.25))+.15*Math.sin(TAU*(6.7*u+.4)));
+const nRid = u => .5+.5*(.7*Math.sin(TAU*(.8*u+.15))+.3*Math.sin(TAU*(2.6*u+.5)));
+const ST = Array.from({length:80},(_,i)=>({u:h01(i+401),v:h01(i+431),r:.5+h01(i+461),ph:h01(i+491)*TAU}));
+const CL = Array.from({length:6},(_,i)=>({u:h01(i+1),v:.06+.5*h01(i+11),s:.7+.8*h01(i+21),sp:.004+.006*h01(i+31)}));
+const DT = Array.from({length:18},(_,i)=>({u:.03+.94*h01(i+51),th:.05+.7*h01(i+71),s:.7+.6*h01(i+91)}));
+const TF = Array.from({length:170},(_,i)=>({u:h01(i+201),d:h01(i+231),h:h01(i+261)}));
+const FF = Array.from({length:14},(_,i)=>({u:h01(i+301),v:h01(i+331),ph:h01(i+361)*TAU}));
+const HS = [[.600,8,1,"#fff6e6"],[.632,16,.85,"#ffe9d2"],[.662,26,1.1,"#f3f7ff"],[.692,38,.9,"#fff1c9"],[.722,50,1,"#ffe4e1"]], TB = [[.80,5],[.86,12],[.92,20]];
+let tNow = 0, tCss = -1, rbA = 0, rbUntil = 0, sunPulse = 0, order = null, last = performance.now();
+let RT = [], LAB = new Map(), BF = [], FLK = [], SEEN = {}, NOTES = [], bSm = 0;
+const tGoal = () => S.phase==="setup" ? 0 : S.phase==="end" ? 1 : (S.i+(S.revealed?1:0))/Q.length;
+function spawnFlock(){ if (!calm) FLK.push({x:-90,v:.15+Math.random()*.6,sp:55+Math.random()*40,n:4+Math.floor(Math.random()*4),ph:Math.random()*9}); }
+const disc = (x,y,r) => { g.moveTo(x+r,y); g.arc(x,y,r,0,TAU); };
+
+function drawPlant(pl,rt,now,K){
+  const gr = ease(clamp((now-rt.t0)/1300)); if (gr<=0) return null;
+  const bl = rt.tb==null ? 0 : ease(clamp((now-rt.tb)/1700));
+  const sc = K.u0*(.78+.44*pl.d), x = pl.x*W, by = K.yRid(pl.x)+3+pl.d*(K.mH-9), tree = pl.l===3, p = pl.p;
+  const hgt = gr*lerp(sc*.2,sc*[.5,.8,1.05][pl.l-1],bl);
+  const sw = calm ? 0 : Math.sin(now/950+pl.s*20)*.6+Math.sin(now/2300+pl.s*7)*.4;
+  const hx = x+sw*hgt*.1, hy = by-hgt;
+  g.lineCap = "round";
+  g.strokeStyle = !tree ? K.stemS : bl>=1 ? K.trunkS : css(mix(K.stem,K.trunk,bl));
+  g.lineWidth = Math.max(1.2,sc*(tree ? lerp(.035,.085,bl) : .035));
+  g.beginPath(); g.moveTo(x,by); g.quadraticCurveTo(x,by-hgt*.55,hx,hy); g.stroke();
+  const ls = sc*.085*gr*(tree ? 1-bl : 1);
+  if (ls>.5){ const k = lerp(.82,.42,bl), lx = x+(hx-x)*k, ly = by-hgt*k, c = Math.cos(.55)*ls, sn = Math.sin(.55)*ls; g.fillStyle = K.leafS; g.beginPath();
+    g.moveTo(lx-ls*.85+c,ly-sn); g.ellipse(lx-ls*.85,ly,ls,ls*.42,-.55,0,TAU); g.moveTo(lx+ls*.85+c,ly-ls*.15+sn); g.ellipse(lx+ls*.85,ly-ls*.15,ls,ls*.42,.55,0,TAU); g.fill(); }
+  if (bl<1){ g.fillStyle = K.pcS[p]; g.beginPath(); g.arc(hx,hy,Math.max(1.5,sc*.045)*(1-bl*.6)*gr,0,TAU); g.fill(); }
+  let top = hy-6;
+  if (bl>0){ const hb = Math.max(0,backOut(clamp((bl-.3)/.7)));
+    if (hb>.01){
+      if (pl.l===1){ const r = sc*.1*hb; g.fillStyle = K.pcS[p]; g.beginPath();
+        for (let k=0;k<5;k++){ const a = k*TAU/5+pl.s*6; disc(hx+Math.cos(a)*r*.95,hy+Math.sin(a)*r*.95,r*.72); } g.fill();
+        g.fillStyle = K.goldS; g.beginPath(); disc(hx,hy,r*.62); g.fill(); top = hy-r*2; }
+      else if (pl.l===2){ const r = sc*.155*hb;
+        const ring = (off,dist,rx,ry,fill) => { g.fillStyle = fill; g.beginPath();
+          for (let k=0;k<9;k++){ const a = (k+off)*TAU/9+pl.s*6, ca = Math.cos(a), sa = Math.sin(a), cx = hx+ca*r*dist, cy = hy+sa*r*dist; g.moveTo(cx+ca*r*rx,cy+sa*r*rx); g.ellipse(cx,cy,r*rx,r*ry,a,0,TAU); } g.fill(); };
+        ring(0,.7,.62,.27,K.pcS[p]); ring(.5,.42,.4,.19,K.pclS[p]);
+        g.fillStyle = K.goldS; g.beginPath(); disc(hx,hy,r*.3); g.fill(); top = hy-r*1.5; }
+      else { const cr = sc*.36*hb, cy = hy-cr*.1; g.fillStyle = K.pcmS[p]; g.beginPath();
+        for (const [dx,dy,r] of CAN) disc(hx+dx*cr,cy+dy*cr,r*cr); g.fill();
+        for (let pass=0;pass<2;pass++){ g.fillStyle = pass ? K.pcdS[p] : K.pclS[p]; g.beginPath();
+          for (let k=0;k<13;k++){ if ((k%3===0)!==!!pass) continue; const a = TAU*h01(pl.s*100+k), rr = cr*.9*Math.sqrt(h01(pl.s*200+k)); disc(hx+Math.cos(a)*rr*.95,cy-cr*.35+Math.sin(a)*rr*.72,Math.max(1,cr*.1)); }
+          g.fill(); }
+        top = cy-cr*1.5; }
+    } }
+  return {x:hx,y:top};
+}
+const CAN = [[0,-.15,.7],[-.6,.1,.55],[.6,.1,.55],[-.33,-.55,.55],[.33,-.55,.55],[0,-.85,.45]];
+
+function drawScene(now,dt){
+  const t = tNow, night = clamp(1-t/.4), tint = c => mix(c,[14,22,54],night*.6);
+  g.setTransform(DPR,0,0,DPR,0,0);
+  if (W<4 || H<4) return;
+  const mH = Math.min(clamp(H*.3,44,190),H*.55), rY = H-mH, rAmp = Math.min(9,mH*.1);
+  const yFar = u => rY-rY*(.08+.22*nFar(u)), yMid = u => rY-rY*(.015+.13*nMid(u)), yRid = u => rY-rAmp*(nRid(u)*2-1);
+  NOTES = [];
+  const note = (key,x,y,txt) => { if (calm){ SEEN[key] = -1e9; return; } const t0 = SEEN[key]; if (t0==null){ SEEN[key] = now; return; } const a = (now-t0)/3400; if (a>=0 && a<1) NOTES.push({x,y,txt,a}); };
+  const land = (fn,fill) => { g.beginPath(); g.moveTo(0,H); for (let x=0;x<=W+8;x+=8) g.lineTo(x,fn(x/W)); g.lineTo(W,H); g.closePath(); g.fillStyle = fill; g.fill(); };
+  // Himmel
+  const sk = g.createLinearGradient(0,0,0,rY+10);
+  sk.addColorStop(0,css(ramp(PAL.skyTop,t))); sk.addColorStop(.55,css(ramp(PAL.skyMid,t))); sk.addColorStop(1,css(ramp(PAL.skyLow,t)));
+  g.fillStyle = sk; g.fillRect(0,0,W,H);
+  const sa = clamp(1-t/.2);
+  if (sa>0) for (const s of ST){ g.fillStyle = css([255,255,255],sa*(.35+.65*(.5+.5*Math.sin(now/700+s.ph)))); g.beginPath(); g.arc(s.u*W,s.v*rY*.8,s.r*(H>250?1.2:.85),0,TAU); g.fill(); }
+  // Sonne
+  const sc = ramp(PAL.sun,t), sx = W*(.36+.2*t), sy = lerp(rY+H*.04,Math.max(rY*.2,26),Math.pow(t,.8)), sr = clamp(rY*.085,8,34)*(1+sunPulse*.15);
+  const gl = g.createRadialGradient(sx,sy,0,sx,sy,sr*(7+sunPulse*3));
+  gl.addColorStop(0,css(sc,.6+sunPulse*.2)); gl.addColorStop(.3,css(sc,.2)); gl.addColorStop(1,css(sc,0));
+  { const gR = sr*(7+sunPulse*3); g.fillStyle = gl; g.fillRect(sx-gR,0,gR*2,rY+10); }
+  g.fillStyle = css(sc); g.beginPath(); g.arc(sx,sy,sr,0,TAU); g.fill();
+  // Wolken
+  g.fillStyle = css(ramp(PAL.cloud,t),lerp(.35,.92,clamp(t/.5)));
+  for (const c of CL){ const x = (fr(c.u+now/1000*c.sp)*1.3-.15)*W, y = 8+c.v*rY*.6, s = Math.max(11,c.s*rY*.15);
+    g.beginPath(); [[0,0,1],[-.9,.15,.7],[.9,.18,.75],[-.35,-.35,.7],[.4,-.3,.62]].forEach(([dx,dy,r]) => { g.moveTo(x+dx*s+r*s,y+dy*s*.6); g.ellipse(x+dx*s,y+dy*s*.6,r*s,r*s*.62,0,0,TAU); }); g.fill(); }
+  // Regenbogen
+  if (rbA>.01){ const r = Math.min(rY*.92,W*.3), cx = W*.66, cy = rY+rY*.05, bw = Math.max(2,r*.035);
+    ["#ff5b6b","#ff9a3d","#ffd84a","#5fcf7a","#4aa8ff","#9a6bff"].forEach((c,i) => { g.strokeStyle = css(hex(c),rbA*.62); g.lineWidth = bw; g.beginPath(); g.arc(cx,cy,r-i*bw,Math.PI,TAU); g.stroke(); }); }
+  // ferne Hügel mit Windrädern
+  const fc = ramp(PAL.far,t), fg = g.createLinearGradient(0,rY*.6,0,rY); fg.addColorStop(0,css(fc)); fg.addColorStop(1,css(mix(fc,ramp(PAL.skyLow,t),.35)));
+  land(yFar,fg);
+  g.lineCap = "round";
+  TB.forEach(([u,th]) => { const a = clamp((bSm-th+1)/1.2); if (a<=0) return;
+    const x = u*W, y0 = yFar(u)+2, hh = rY*.2*a, y1 = y0-hh, bl = hh*.48, ang = (calm?0:now/1400)+u*20; note("t"+th,x,y1-bl-4,"Windrad");
+    g.strokeStyle = css(tint(mix([255,255,255],fc,.15))); g.lineWidth = Math.max(1,rY*.012); g.beginPath(); g.moveTo(x,y0); g.lineTo(x,y1); g.stroke();
+    g.lineWidth = Math.max(1,rY*.009); g.beginPath(); for (let k=0;k<3;k++){ const an = ang+k*TAU/3; g.moveTo(x,y1); g.lineTo(x+Math.cos(an)*bl,y1+Math.sin(an)*bl); } g.stroke(); });
+  // Vögel
+  if (!calm && t>.15 && Math.random()<dt/26000) spawnFlock();
+  if (FLK.length){ g.strokeStyle = css(mix([40,50,75],fc,.2),.8); g.beginPath(); const s = clamp(rY*.035,3,9); g.lineWidth = Math.max(1,s*.28);
+    FLK = FLK.filter(f => { f.x += dt/1000*f.sp*(W/1100+.3); if (f.x>W+160) return false; const y0 = 14+f.v*rY*.45;
+      for (let i=0;i<f.n;i++){ const k = Math.ceil(i/2), bx = f.x-k*s*2.6, by = y0+(i%2?1:-1)*k*s*1.2+Math.sin(now/700+i)*s*.3, fl = Math.sin(now/130+f.ph+i*1.3)*s*.6;
+        g.moveTo(bx-s,by-fl); g.quadraticCurveTo(bx-s*.4,by-s*.5-fl*.2,bx,by); g.quadraticCurveTo(bx+s*.4,by-s*.5-fl*.2,bx+s,by-fl); }
+      return true; }); g.stroke(); }
+  // mittlere Hügel: Bäume, Dorf, Landekapsel
+  const mc = ramp(PAL.mid,t); land(yMid,css(mc));
+  g.fillStyle = css(mix(mc,[18,60,44],.4));
+  for (const d of DT){ const a = clamp((t-d.th)/.06); if (a<=0 || (d.u>.575 && d.u<.75) || (d.u>.12 && d.u<.18)) continue;
+    const x = d.u*W, y = yMid(d.u)+1, s = rY*.042*d.s*a; g.beginPath(); disc(x,y-s*1.15,s); disc(x-s*.65,y-s*.6,s*.72); disc(x+s*.65,y-s*.6,s*.72); g.fill(); }
+  HS.forEach(([u,th,s,c]) => { const a = Math.max(0,backOut(clamp((bSm-th+1)/1.2))); if (a<.01) return;
+    const x = u*W, y = yMid(u)+2, w = rY*.062*s*a, hh = rY*.046*s*a; note("h"+th,x,y-hh-w*.5-4,"Haus mit Solardach");
+    g.fillStyle = css(tint(hex(c))); g.fillRect(x-w/2,y-hh,w,hh);
+    g.fillStyle = css(tint([52,84,128])); g.beginPath(); g.moveTo(x-w*.62,y-hh); g.lineTo(x,y-hh-w*.5); g.lineTo(x+w*.62,y-hh); g.closePath(); g.fill();
+    g.fillStyle = night>.25 ? css([255,214,120],.95) : css(tint([150,208,255])); g.fillRect(x-w*.14,y-hh*.72,w*.28,hh*.4); });
+  { const u = .15, x = u*W, y = yMid(u)+1, s = clamp(rY*.05,4,16);
+    g.strokeStyle = css(tint([170,180,196])); g.lineWidth = Math.max(1,s*.14); g.beginPath(); g.moveTo(x-s*.5,y-s*.5); g.lineTo(x-s*.95,y); g.moveTo(x+s*.5,y-s*.5); g.lineTo(x+s*.95,y); g.stroke();
+    g.fillStyle = css(tint([226,231,240])); g.beginPath(); g.moveTo(x-s*.75,y-s*.45); g.quadraticCurveTo(x,y-s*2.3,x+s*.75,y-s*.45); g.closePath(); g.fill();
+    if (night>.05 && (calm || Math.sin(now/420)>.2)){ g.fillStyle = css([255,120,96],night); g.beginPath(); disc(x,y-s*1.45,Math.max(1.2,s*.17)); g.fill(); } }
+  // Wiese
+  const rc = ramp(PAL.ridge,t), gc = ramp(PAL.ground,t), mg = g.createLinearGradient(0,rY-rAmp,0,H); mg.addColorStop(0,css(rc)); mg.addColorStop(1,css(gc));
+  land(yRid,mg);
+  g.strokeStyle = css(mix(rc,[255,255,255],.14),.6); g.lineWidth = 1; g.beginPath();
+  for (const f of TF){ const x = f.u*W, y = yRid(f.u)+2+f.d*(mH-6), sw = calm ? 0 : Math.sin(now/1000+f.u*40)*1.4, hh = (3+f.h*5)*(.7+.5*f.d); g.moveTo(x,y); g.lineTo(x+sw-1.5,y-hh); g.moveTo(x,y); g.lineTo(x+sw+1.6,y-hh*.8); }
+  g.stroke();
+  // Garten
+  if (!order) order = S.garden.map((_,i)=>i).sort((a,b)=>S.garden[a].d-S.garden[b].d);
+  const pc = PHEX.map(h=>tint(hex(h)));
+  const K = {u0:clamp(mH*.95,36,92), mH, yRid, stem:tint([47,143,78]), trunk:tint([120,84,56]),
+             pcS:pc.map(c=>css(c)), pclS:pc.map(c=>css(mix(c,[255,255,255],.5))), pcmS:pc.map(c=>css(mix(c,[255,255,255],.26))), pcdS:pc.map(c=>css(mix(c,[20,20,40],.18))),
+             leafS:css(tint([78,182,100])), goldS:css(tint([255,206,64]))};
+  K.stemS = css(K.stem); K.trunkS = css(K.trunk);
+  const heads = [];
+  for (const i of order){ if (RT[i]) heads[i] = drawPlant(S.garden[i],RT[i],now,K); }
+  // Glühwürmchen in der Dämmerung
+  if (night>.02) for (const f of FF){ const x = (f.u+(calm?0:.03*Math.sin(now/2600+f.ph)))*W, y = rY-mH*.2+f.v*mH*1.05+(calm?0:Math.sin(now/1700+f.ph)*4), a = night*(.25+.75*Math.pow(Math.sin(now/900+f.ph)*.5+.5,2));
+    g.fillStyle = css([255,240,150],a*.22); g.beginPath(); disc(x,y,5); g.fill(); g.fillStyle = css([255,240,150],a); g.beginPath(); disc(x,y,1.6); g.fill(); }
+  // Schmetterlinge
+  if (!calm){ const want = t>.28 ? Math.min(7,Math.floor(bloomCount()/6)) : 0;
+    while (BF.length<want) BF.push({x:Math.random()*W,y:rY+Math.random()*mH*.5,tx:Math.random()*W,ty:rY+Math.random()*mH*.5,ph:Math.random()*9,c:rnd(["#ffd84a","#ffffff","#ff9ecb","#8fd0ff","#ffb066"])});
+    for (const b of BF){ const dx = b.tx-b.x, dy = b.ty-b.y, dd = Math.hypot(dx,dy);
+      if (dd<8){ b.tx = Math.random()*W; b.ty = rY-mH*.3+Math.random()*mH*.95; } else { b.x += dx/dd*dt*.04*(W/1200+.5); b.y += dy/dd*dt*.03+Math.sin(now/180+b.ph)*.5; }
+      const fl = Math.abs(Math.sin(now/90+b.ph)), s = clamp(K.u0*.09,3,8); g.fillStyle = css(tint(hex(b.c)),.95);
+      g.beginPath(); g.ellipse(b.x-s*.5*fl,b.y,s*.6*fl+.3,s*.8,-.3,0,TAU); g.fill(); g.beginPath(); g.ellipse(b.x+s*.5*fl,b.y,s*.6*fl+.3,s*.8,.3,0,TAU); g.fill(); } }
+  // schwebende Beschriftungen
+  if (LAB.size || NOTES.length){ g.textAlign = "center"; g.font = `700 ${H>250?15:12}px Lexend, "Segoe UI", sans-serif`; g.lineWidth = 3; g.lineJoin = "round"; g.strokeStyle = "rgba(255,255,255,.94)";
+    const yMin = H<300 ? 58 : 16, put = (txt,x,y,a,col) => { g.globalAlpha = a<.12 ? a/.12 : 1-Math.pow((a-.12)/.88,3); x = clamp(x,60,W-60); y = Math.max(yMin,y-a*20); g.strokeText(txt,x,y); g.fillStyle = col; g.fillText(txt,x,y); };
+    LAB.forEach((lb,i) => { const a = (now-lb.t0)/2800; if (a<0) return; if (a>=1){ LAB.delete(i); return; } const p = heads[i]; if (p) put(lb.txt,p.x,p.y-4,a,lb.col); });
+    for (const n of NOTES) put(n.txt,n.x,n.y,n.a,"#1b2a22");
+    g.globalAlpha = 1; }
+}
+function frame(now){
+  if (!calm && now-last<28){ requestAnimationFrame(frame); return; }   // etwa 30 Bilder pro Sekunde genügen und schonen den Akku
+  const dt = Math.min(64,now-last); last = now;
+  const goal = tGoal(); tNow = calm ? goal : tNow+(goal-tNow)*(1-Math.exp(-dt/1100)); if (Math.abs(goal-tNow)<.0004) tNow = goal;
+  const rg = (S.complete || now<rbUntil) ? 1 : 0; rbA = calm ? rg : rbA+(rg-rbA)*(1-Math.exp(-dt/700));
+  sunPulse *= Math.exp(-dt/900);
+  const bc = bloomCount(); bSm = calm ? bc : bSm+(bc-bSm)*(1-Math.exp(-dt/500));
+  if (Math.abs(tNow-tCss)>.003 || tCss<0){ tCss = tNow; const st = document.documentElement.style; st.setProperty("--ground",css(ramp(PAL.ground,tNow))); st.setProperty("--skytop",css(ramp(PAL.skyTop,tNow))); }
+  drawScene(now,dt);
+  if (!calm) requestAnimationFrame(frame);
+}
+const paint = () => frame(performance.now());
+new ResizeObserver(() => { sizeScene(); if (calm) paint(); }).observe(band);
+function addPlant(p,qi,lvl,ok,k){
+  const n = S.garden.length, r = h01(n*3.7+qi+p*11.3), now = performance.now();
+  S.garden.push({p,q:qi,l:lvl,x:.035+.93*fr(.11+n*.6180339887),d:lvl===3 ? .02+.3*r : lvl===2 ? .28+.42*r : .58+.42*r,s:h01(n+9.1),b:ok?1:0});
+  RT[n] = calm ? {t0:-1e9, tb:ok ? -1e9 : null} : {t0:now+350+k*260, tb:ok ? now+850+k*260 : null};
+  if (ok && !calm) LAB.set(n,{txt:`${S.names[p]} +${lvl}`,col:PHEX[p],t0:now+1300+k*260});
+  order = null;
+}
+const restoreRT = () => { RT = S.garden.map(pl => ({t0:-1e9, tb:pl.b ? -1e9 : null})); order = null; LAB.clear(); BF = []; bSm = bloomCount(); SEEN = {}; TB.forEach(([u,th]) => { if (th<=bSm) SEEN["t"+th] = -1e9; }); HS.forEach(([u,th]) => { if (th<=bSm) SEEN["h"+th] = -1e9; }); };
+
+/* ================= Blütenblätter über der Seite ================= */
+const fxc = $("fx"), fg = fxc.getContext("2d"); let petals = [], fxOn = false;
+function startFx(){ if (fxOn || calm) return; fxOn = true; fxc.hidden = false; fxc.width = innerWidth; fxc.height = innerHeight; requestAnimationFrame(stepFx); }
+function burst(x,y,col,n){ if (calm) return; const c = hex(col);
+  for (let i=0;i<n;i++) petals.push({x,y,vx:(Math.random()-.5)*7,vy:-2.5-Math.random()*4.5,r:Math.random()*TAU,vr:(Math.random()-.5)*.25,s:5+Math.random()*5,c:css(mix(c,[255,255,255],Math.random()*.45),.92),life:0,max:120+Math.random()*70});
+  startFx(); }
+function rain(n){ if (calm) return; const cols = PHEX.concat(["#ffd84a","#ff9ecb","#ffffff"]);
+  for (let i=0;i<n;i++) petals.push({x:Math.random()*innerWidth,y:-20-Math.random()*innerHeight*.6,vx:(Math.random()-.5)*1.2,vy:1+Math.random()*1.6,r:Math.random()*TAU,vr:(Math.random()-.5)*.2,s:5+Math.random()*6,c:css(hex(rnd(cols)),.9),life:0,max:420});
+  startFx(); }
+function stepFx(){
+  if (fxc.width!==innerWidth || fxc.height!==innerHeight){ fxc.width = innerWidth; fxc.height = innerHeight; }
+  fg.clearRect(0,0,fxc.width,fxc.height);
+  petals = petals.filter(p => { p.life++; p.vy += .085; p.vx *= .985; p.x += p.vx+Math.sin((p.life+p.s*9)/14)*.8; p.y += Math.min(p.vy,2.4); p.r += p.vr;
+    if (p.life>p.max || p.y>fxc.height+20) return false;
+    fg.globalAlpha = Math.min(1,(p.max-p.life)/40); fg.save(); fg.translate(p.x,p.y); fg.rotate(p.r); fg.fillStyle = p.c; fg.beginPath(); fg.ellipse(0,0,p.s,p.s*.55,0,0,TAU); fg.fill(); fg.restore(); return true; });
+  fg.globalAlpha = 1;
+  if (petals.length) requestAnimationFrame(stepFx); else { fxOn = false; fxc.hidden = true; }
+}
+
+/* ================= Oberfläche ================= */
+function renderCtl(){
+  ctl.innerHTML = `${S.phase!=="setup" ? `<span class="clock" id="clock">00:00</span>` : ""}<button class="tg" id="tgm" type="button" aria-pressed="${S.music}">Musik</button><button class="tg" id="tgs" type="button" aria-pressed="${S.sfx}">Töne</button>`;
+  $("tgm").onclick = () => { S.music = !S.music; audioInit(); if (AU) AU.setVol(S.music,S.sfx); savePrefs(); renderCtl(); };
+  $("tgs").onclick = () => { S.sfx = !S.sfx; audioInit(); if (AU) AU.setVol(S.music,S.sfx); savePrefs(); renderCtl(); au(a=>a.sfx.next()); };
+  tick();
+}
+function tick(){
+  const c = $("clock"); if (c && S.t0) c.textContent = fmt(Math.floor((Date.now()-S.t0)/1000));
+  const r = $("ring");
+  if (r && !S.revealed){ const left = Math.max(0,QTIME-Math.floor((Date.now()-qStart)/1000));
+    r.querySelector(".fg").style.strokeDashoffset = String(100.5*(1-left/QTIME)); r.querySelector("span").textContent = left>0 ? left : "Zeit"; r.classList.toggle("out",left===0); }
+}
+setInterval(tick,1000);
+
+function render(anim){
+  document.body.dataset.phase = S.phase;
+  renderCtl();
+  if (S.phase==="setup") renderSetup(); else if (S.phase==="intro") renderIntro(); else if (S.phase==="end") renderEnd(); else renderQuestion(anim);
+  if (calm) paint();
+}
+function renderSetup(){
+  app.innerHTML = `
+  <div class="card hero"><div class="eyebrow">Runde 2 · Ankunft</div><h1>Guten Morgen auf Morgenrot.</h1>
+    <p>Der Flug ist geschafft, draußen wird es hell. Jetzt legt ihr gemeinsam einen Garten an. Jede richtige Antwort blüht in eurer Farbe, und mit dem Garten wächst das Dorf. Wer danebenliegt, setzt einen Keimling. Der blüht auf, sobald ihr die Frage am Ende besprochen habt.</p>
+    <div class="row"><button class="main" type="button" data-act="start" data-main>Die Sonne aufgehen lassen</button><span class="hint">30 neue Fragen zum Buch · etwa 45 Minuten · mit Ton ist es schöner</span></div></div>
+  <div class="crew">${[0,1,2].map(p=>`
+    <div class="card pl" style="--c:var(--p${p+1})"><div class="r1">${FLOWER}<span class="oname">gaertner${p+1} : Gärtner</span></div>
+      <label for="n${p}">name =<input id="n${p}" type="text" maxlength="16" value="${esc(S.names[p]||"")}" autocomplete="off"></label>
+      <div class="keys">Tasten ${KEYS[p].toUpperCase().split("").map(k=>`<kbd>${k}</kbd>`).join("")} für A B C D</div></div>`).join("")}</div>
+  <div class="card panel"><div class="levels">${[1,2,3].map(l=>`<div class="lv"><div class="n">Teil ${l} · Fragen ${l*10-9}–${l*10} · ${LV[l].p}</div><h3>${LV[l].n}</h3><p>${LV[l].d}</p></div>`).join("")}</div>
+    <p class="note">Antworten bleiben verdeckt, bis aufgelöst wird. <kbd>Leertaste</kbd> löst auf und blättert weiter.</p></div>`;
+}
+function renderIntro(){
+  const l = Q[S.i].l;
+  app.innerHTML = `<div class="card inter"><div class="eyebrow">Teil ${l} von 3 · ${LV[l].p}</div><div class="big">${LV[l].n}</div><p>${LV[l].d}</p>
+    <button class="main" type="button" data-act="go" data-main>${l===1 ? "Erste Frage" : "Weiter"}</button></div>`;
+  spawnFlock(); if (l>1) spawnFlock(); sunPulse = 1; au(a=>a.sfx.intro());
+}
+function panelInner(p,anim){
+  const q = Q[S.i], ch = S.picks[p]; let c;
+  if (S.revealed){ const ok = ch===q.a;
+    c = ok ? `<div class="res ok">${FLOWER}<span><b>${L[ch]}</b> richtig, +${q.l}</span></div>` : `<div class="res seed">${SPROUT}<span>${ch===undefined ? "keine Antwort" : `<b>${L[ch]}</b> daneben`}, ein Keimling</span></div>`; }
+  else if (ch!==undefined) c = `<button class="locked" type="button" data-act="clear" data-p="${p}">gewählt · ändern</button>`;
+  else c = `<div class="picks">${[0,1,2,3].map(j=>`<button class="pick" type="button" data-act="pick" data-p="${p}" data-j="${j}" aria-label="${esc(S.names[p])} wählt ${L[j]}">${L[j]}<small>${KEYS[p][j].toUpperCase()}</small></button>`).join("")}</div>`;
+  return `<div class="r1">${FLOWER}<span class="oname">${esc(objName(S.names[p]))} : Gärtner</span><span class="score${anim && S.revealed && ch===q.a ? " gain" : ""}"><small>punkte =</small>${S.scores[p]}</span></div>${c}`;
+}
+function hintInner(){
+  if (S.revealed) return `<kbd>Leertaste</kbd> weiter`;
+  const miss = [0,1,2].filter(p=>S.picks[p]===undefined);
+  return miss.length ? "Wartet auf "+miss.map(p=>esc(S.names[p])).join(", ") : "Alle haben gewählt. <kbd>Leertaste</kbd> löst auf.";
+}
+function actsInner(){
+  if (S.revealed) return `<button class="main" type="button" data-act="next" data-main>${S.i+1<Q.length ? "Nächste Frage" : "Zum Garten"}</button>`;
+  const miss = [0,1,2].some(p=>S.picks[p]===undefined);
+  return `${miss ? `<button class="ghost" type="button" data-act="reveal">Trotzdem auflösen</button>` : ""}<button class="main" type="button" data-act="reveal" data-main ${miss ? "disabled" : ""}>Auflösen</button>`;
+}
+function renderQuestion(anim){
+  const q = Q[S.i];
+  const opts = q.o.map((t,j) => { const cls = S.revealed ? (j===q.a ? "right" : "wrong") : "", who = S.revealed ? [0,1,2].filter(p=>S.picks[p]===j).map(chip).join("") : "";
+    return `<li class="opt ${cls}"><span class="let">${S.revealed && j===q.a ? CHECK : L[j]}</span><span class="txt">${md(t)}</span>${who ? `<span class="chips">${who}</span>` : ""}</li>`; }).join("");
+  const cells = gI => Array.from({length:10},(_,k) => { const idx = gI*10+k; return `<b class="${idx<S.i || (idx===S.i && S.revealed) ? "done" : idx===S.i ? "cur" : ""}"></b>`; }).join("");
+  app.innerHTML = `<div class="crew">${[0,1,2].map(p=>`<div class="card pl" id="pl${p}" style="--c:var(--p${p+1})">${panelInner(p,anim)}</div>`).join("")}</div>
+  <article class="card qcard${S.revealed && anim ? " rev" : ""}" id="qcard">
+    <header><div><div class="eyebrow">Teil ${q.l} · ${LV[q.l].n}</div><div class="qno">Frage ${S.i+1} <small>/ ${Q.length}</small></div></div>
+      <div class="qmid"><div class="track" aria-hidden="true">${[0,1,2].map(gI=>`<div class="grp">${cells(gI)}</div>`).join("")}</div><p class="hint" id="hint">${hintInner()}</p></div>
+      <span class="pts">${q.l} ${q.l===1 ? "Punkt" : "Punkte"}</span>
+      <div class="ring" id="ring"><svg viewBox="0 0 42 42"><circle class="bgc" cx="21" cy="21" r="16"/><circle class="fg" cx="21" cy="21" r="16" stroke-dasharray="100.5" stroke-dashoffset="0"/></svg><span>${S.revealed ? "✓" : QTIME}</span></div>
+      <div class="acts" id="acts">${actsInner()}</div></header>
+    <div class="qgrid"><div class="qq"><p class="qtext">${md(q.q)}</p>${q.c ? `<pre><code>${hl(q.c)}</code></pre>` : ""}</div>
+      <ul class="qo">${opts}</ul>
+      <div class="qe">${S.revealed ? `<div class="expl" id="expl"><div class="head"><span class="tag">${esc(q.t)}</span><span class="tag ref">Nachlesen: ${q.k}</span></div><p>${md(q.e)}</p><p class="quip">${esc(S.quip)}</p></div>` : ""}</div></div>
+  </article>`;
+  tick();
+}
+function refreshPicks(){ [0,1,2].forEach(p => { $("pl"+p).innerHTML = panelInner(p); }); $("hint").innerHTML = hintInner(); $("acts").innerHTML = actsInner(); }
+function choose(p,j){ if (S.phase!=="play" || S.revealed) return; S.picks[p] = j; au(a=>a.sfx.pick(p)); refreshPicks(); }
+function reveal(){
+  if (S.phase!=="play" || S.revealed) return;
+  const q = Q[S.i], oks = [];
+  S.hist[S.i] = [0,1,2].map(p=>S.picks[p]===undefined ? -1 : S.picks[p]);
+  [0,1,2].forEach((p,k) => { const ok = S.picks[p]===q.a; if (ok){ S.scores[p] += q.l; oks.push(p); } addPlant(p,S.i,q.l,ok,k); });
+  if (oks.length===3){ S.rainbows++; rbUntil = performance.now()+10000; }
+  S.quip = rnd(QUIP[oks.length]); S.revealed = true; if (oks.length) sunPulse = 1;
+  au(a=>a.sfx.reveal(oks));
+  render(true);
+  oks.forEach(p => { const r = $("pl"+p).getBoundingClientRect(); burst(r.left+r.width/2,r.top+r.height/2,PHEX[p],12); });
+  if (oks.length===3){ rain(26); spawnFlock(); }
+  const ex = $("expl");
+  if (ex){ const room = $("qcard").getBoundingClientRect().top-band.getBoundingClientRect().bottom-8, over = Math.min(ex.getBoundingClientRect().bottom+22-innerHeight,room);
+    if (over>0) window.scrollBy({top:over,behavior:calm ? "auto" : "smooth"}); }
+}
+function next(){
+  if (!S.revealed) return;
+  S.i++; S.picks = {}; S.revealed = false;
+  if (S.i>=Q.length) S.phase = "end"; else if (Q[S.i].l!==Q[S.i-1].l) S.phase = "intro";
+  qStart = Date.now(); if (S.phase==="play") au(a=>a.sfx.next());
+  render(); window.scrollTo({top:0});
+  if (S.phase==="end"){ spawnFlock(); spawnFlock(); rain(44); if (seedCount()===0) finale(); else au(a=>a.sfx.end()); }
+}
+function renderEnd(){
+  const P = [0,1,2].map(p=>({p,s:S.scores[p],h:S.hist.filter((r,i)=>r && r[p]===Q[i].a).length})).sort((a,b)=>b.s-a.s);
+  P.forEach((x,k) => x.rank = k>0 && x.s===P[k-1].s ? P[k-1].rank : k+1);
+  const verdict = s => s>=.85*MAXP ? "Dein Beet steht in voller Blüte." : s>=.6*MAXP ? "Kräftig gewachsen. Ein paar Keimlinge warten noch." : s>=.35*MAXP ? "Gut angewachsen. Mit Nachlesen blüht es bald." : "Viele Keimlinge, also viel, das noch aufblühen kann.";
+  const show = [P[1],P[0],P[2]], hgt = {1:140,2:104,3:78};
+  const miss = Q.map((q,i)=>({q,i,who:[0,1,2].filter(p=>!S.hist[i] || S.hist[i][p]!==q.a)})).filter(x=>x.who.length);
+  app.innerHTML = `
+  <div class="card hero"><div class="eyebrow">Morgenrot, heller Tag · Spielzeit ${fmt(Math.floor((Date.now()-S.t0)/1000))}</div>
+    <h1 id="endH"></h1><p id="endP"></p>
+    <div class="row"><button class="main" type="button" data-act="view">Garten ansehen</button></div></div>
+  <div class="card panel"><h2>Die Gärtner</h2><div class="podium">${show.map((x,k)=>`<div class="pod" style="--c:var(--p${x.p+1})"><div class="nm">${esc(S.names[x.p])}</div>
+     <div class="colm" style="height:${hgt[x.rank]}px;animation-delay:${k*.15}s"><span class="plc">${x.rank}.</span><span class="pt">${x.s} P · ${x.h}/${Q.length}</span></div>
+     <div class="vd">${verdict(x.s)}</div></div>`).join("")}</div></div>
+  <div class="card panel"><h2>Alle Antworten</h2><div class="matrix">
+    <div class="mrow hd"><span></span>${Q.map((_,i)=>`<i class="${i%10===0 && i ? "gap" : ""}">${i+1}</i>`).join("")}</div>
+    ${[0,1,2].map(p=>`<div class="mrow" style="--c:var(--p${p+1})"><span style="color:var(--c)">${esc(S.names[p])}</span>${Q.map((q,i)=>`<i id="m${p}_${i}" class="${i%10===0 && i ? "gap" : ""}" title="Frage ${i+1}: ${esc(q.t)}"></i>`).join("")}</div>`).join("")}
+    </div><p class="legend"><span><i class="a"></i>Blüte</span><span><i></i>Keimling</span><span><i class="c"></i>nach dem Besprechen aufgeblüht</span></p></div>
+  ${miss.length ? `<div class="card panel"><h2>Keimlinge zum Aufblühen</h2><div class="rvlist">${miss.map(x=>`
+    <details class="rv" id="rv${x.i}"><summary><span class="tag">Frage ${x.i+1}</span><strong>${esc(x.q.t)}</strong><span class="tag ref">${x.q.k}</span><span class="who">${x.who.map(chip).join("")}</span><span class="state" id="rvs${x.i}"></span></summary>
+      <div class="body"><p class="qtext">${md(x.q.q)}</p>${x.q.c ? `<pre><code>${hl(x.q.c)}</code></pre>` : ""}
+        <p class="ans"><span class="let">${L[x.q.a]}</span><span>${md(x.q.o[x.q.a])}</span></p><p>${md(x.q.e)}</p>
+        <div><button class="main sm" type="button" data-act="understood" data-i="${x.i}" id="rvb${x.i}"></button></div></div></details>`).join("")}</div></div>` : ""}
+  <div class="card bar"><span class="hint">Runde 1 liegt im Weltraum, Runde 2 im Garten. Beide lassen sich beliebig oft spielen.</span><button class="ghost" type="button" data-act="setup">Namen ändern</button><button class="ghost" type="button" data-act="again">Noch eine Runde</button></div>`;
+  updateEnd();
+}
+function updateEnd(){
+  if (S.phase!=="end" || !$("endH")) return;
+  const bl = bloomCount(), sd = seedCount(), team = S.scores.reduce((a,b)=>a+b,0);
+  $("endH").textContent = sd ? `${bl} Blüten an einem Morgen.` : "Der Garten steht in voller Blüte.";
+  $("endP").textContent = `Gemeinsam habt ihr ${team} von ${MAXP*3} Punkten gesammelt` + (S.rainbows ? ` und ${S.rainbows} ${S.rainbows===1 ? "Regenbogen" : "Regenbögen"} über das Dorf gezogen.` : ".")
+    + (sd ? ` ${sd} ${sd===1 ? "Keimling wartet" : "Keimlinge warten"} noch. Besprecht unten die Fragen dazu, dann blühen auch sie auf.` : ` Alle ${bl} Pflanzen blühen. Das habt ihr euch erarbeitet.`);
+  Q.forEach((q,i) => { [0,1,2].forEach(p => { const c = $(`m${p}_${i}`); if (!c) return; const ok = S.hist[i] && S.hist[i][p]===q.a; c.classList.toggle("ok",!!ok); c.classList.toggle("late",!ok && !!S.done[i]); });
+    const r = $("rv"+i); if (r){ r.classList.toggle("done",!!S.done[i]); $("rvs"+i).innerHTML = S.done[i] ? `${CHECK.replace("<svg","<svg width=\"14\" height=\"14\"")} aufgeblüht` : "Keimling";
+      const b = $("rvb"+i); b.textContent = S.done[i] ? "Aufgeblüht" : "Verstanden, aufblühen lassen"; b.disabled = !!S.done[i]; } });
+}
+function understood(i){
+  if (S.done[i]) return; S.done[i] = 1; const now = performance.now(); let k = 0;
+  S.garden.forEach((pl,n) => { if (pl.q===i && !pl.b){ pl.b = 1; RT[n].tb = calm ? -1e9 : now+150+k*260; if (!calm) LAB.set(n,{txt:"aufgeblüht",col:PHEX[pl.p],t0:now+700+k*260}); k++; } });
+  au(a=>a.sfx.bloom()); sunPulse = 1;
+  const b = $("rvb"+i); if (b){ const r = b.getBoundingClientRect(); burst(r.left+r.width/2,r.top,"#ffd84a",10); }
+  updateEnd(); if (seedCount()===0) finale(); else if (calm) paint();
+}
+function finale(){ if (S.complete) return; S.complete = true; rain(110); spawnFlock(); spawnFlock(); au(a=>a.sfx.end()); updateEnd(); if (calm) paint(); }
+function setView(on){ document.body.classList.toggle("view",on); $("back").hidden = !on; sizeScene(); if (calm) paint(); }
+$("back").onclick = () => setView(false);
+
+const ACT = {
+  start:() => { const names = [0,1,2].map(p=>$("n"+p).value.trim() || "Spieler "+(p+1)); S = {...fresh(names), music:S.music, sfx:S.sfx, phase:"intro", t0:Date.now()}; restoreRT(); savePrefs(); audioInit(); render(); },
+  go:() => { S.phase = "play"; qStart = Date.now(); au(a=>a.sfx.next()); render(); },
+  pick:b => choose(+b.dataset.p,+b.dataset.j),
+  clear:b => { delete S.picks[+b.dataset.p]; au(a=>a.sfx.unpick()); refreshPicks(); },
+  reveal, next,
+  view:() => setView(true),
+  understood:b => understood(+b.dataset.i),
+  again:() => { S = {...fresh(S.names), music:S.music, sfx:S.sfx, phase:"intro", t0:Date.now()}; restoreRT(); render(); window.scrollTo({top:0}); },
+  setup:() => { S = {...fresh(S.names), music:S.music, sfx:S.sfx}; restoreRT(); render(); window.scrollTo({top:0}); }
+};
+app.addEventListener("click", e => { const b = e.target.closest("button[data-act]"); if (b && !b.disabled && ACT[b.dataset.act]) ACT[b.dataset.act](b); });
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key==="Escape" && document.body.classList.contains("view")){ setView(false); return; }
+  if (e.target.tagName==="INPUT"){ if (e.key==="Enter" && S.phase==="setup"){ audioInit(); ACT.start(); } return; }
+  audioInit();
+  const k = e.key.toLowerCase();
+  if (k===" " || k==="enter"){
+    if (e.target.tagName==="BUTTON" || e.target.tagName==="SUMMARY") return;
+    const b = document.querySelector("#app [data-main]:not(:disabled)"); if (b){ e.preventDefault(); b.click(); }
+    return;
+  }
+  if (S.phase==="play" && !S.revealed && k.length===1) KEYS.forEach((ks,p) => { const j = ks.indexOf(k); if (j>=0) choose(p,j); });
+});
+
+window.claude?.hot?.snapshot?.(() => S);
+const boot = d => { if (d && d.phase && Array.isArray(d.garden)) S = {...fresh(prefs.names), ...d}; restoreRT(); qStart = Date.now(); sizeScene(); tNow = tGoal(); render(); requestAnimationFrame(frame); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
