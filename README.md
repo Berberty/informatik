@@ -21,3 +21,7 @@ Dieselben 23 Kapitel, eine Stufe anspruchsvoller: 64 Aufgaben, 162 Punkte. Viele
 Quiz für drei: 30 Fragen in drei Stufen (Säen, Wachsen, Blühen), von Datentypen über Vererbung und Interfaces bis zu Code, den man im Kopf ausführt.
 
 Beide Seiten sind einzelne HTML-Dateien, laufen auch offline und speichern den Fortschritt im Browser.
+
+## Bücher (PDF)
+
+- `Java_Grundprinzipien.pdf`: „Java – Die Grundprinzipien“, das Buch zu den beiden Kursen der Java-Werkstatt (23 Kapitel)
