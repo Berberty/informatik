@@ -12,6 +12,10 @@ Begleitkurs zum Buch „Java – Die Grundprinzipien“: 23 Stationen, eine je B
 - Wertung: volle Punktzahl beim ersten Versuch, halbe beim zweiten; ein Hinweis kostet 1 Punkt
 - Alle Ausgaben und Fehlermeldungen, die der Kurs als Lösung zeigt, sind mit Java 21 geprüft
 
+## Java-Werkstatt · Kurs 2 · Vertiefung (`java-werkstatt-kurs2.html`)
+
+Dieselben 23 Kapitel, eine Stufe anspruchsvoller: 64 Aufgaben, 162 Punkte. Viele Programme enthalten einen typischen Fehler (misslungener Tausch, Ganzzahl-Division, verdecktes Attribut, fehlendes `super`), den es zu durchschauen gilt. Gleiche Werkbank und Wertung wie in Kurs 1; alle Ausgaben und Fehlermeldungen sind mit Java 21 geprüft.
+
 ## Quizrunde Morgenrot (`quizrunde-morgenrot.html`)
 
 Quiz für drei: 30 Fragen in drei Stufen (Säen, Wachsen, Blühen), von Datentypen über Vererbung und Interfaces bis zu Code, den man im Kopf ausführt.
