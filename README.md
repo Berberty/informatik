@@ -24,4 +24,4 @@ Beide Seiten sind einzelne HTML-Dateien, laufen auch offline und speichern den F
 
 ## Bücher (PDF)
 
-- `Java_Grundprinzipien.pdf`: „Java – Die Grundprinzipien“, das Buch zu den beiden Kursen der Java-Werkstatt (23 Kapitel)
+- `Java_Grundprinzipien.pdf`: „Java – Die Grundprinzipien“, das Buch zu den beiden Kursen der Java-Werkstatt (29 Kapitel; die Kurse beziehen sich auf die Kapitel 1–23)
